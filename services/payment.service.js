@@ -3,6 +3,7 @@ const { recordEvent } = require("./event.service");
 const { analyzePaymentRisk } = require("./risk.service");
 const { sendAlert } = require("./notification.service");
 const { sendLateSuccessEmailToBank } = require("./bankEmail.service");
+const { analyzeTransaction } = require("./ai/transactionAnalysis.service");
 
 async function createPayment(data) {
   return Payment.create({
@@ -108,6 +109,20 @@ async function handleGatewayCallback(data) {
         `[${risk.riskLevel}] Late payment success: ${payment.transactionId}`,
         `Transaction: ${payment.transactionId}\nAmount: ${payment.amount} ${payment.currency}\nGateway: SUCCESS\nBank enquiry: ${payment.bankEnquiryStatus}\nRefund: ${payment.bankRefundStatus}\n\nRisk analysis: ${risk.summary}\n\nAction: Verify with the bank immediately. Do not assume refund completion without bank confirmation.`
       );
+
+      // Groq LLM analysis runs only after deterministic rules detect late SUCCESS.
+      // Failure is recorded separately and must not fail the gateway callback.
+      try {
+        const aiAnalysis = await analyzeTransaction(payment.toObject(), risk);
+        console.log("Groq AI analysis completed:", payment.transactionId);
+      } catch (aiError) {
+        console.error("Groq AI analysis failed:", aiError.message);
+        await sendAlert(
+          `[WARNING] Groq AI analysis failed: ${payment.transactionId}`,
+          `Late-success transaction ${payment.transactionId} was detected, but Groq analysis failed: ${aiError.message}. The deterministic risk assessment and bank notification flow continue.`
+        );
+      }
+
       // Automatic outgoing bank email. It is skipped safely until the official
       // bank recipient and enable flag are configured in .env.
       try {
@@ -130,7 +145,10 @@ async function handleGatewayCallback(data) {
     throw new Error("Unsupported gateway status");
   }
 
-  return { payment, duplicateCallback: false };
+  const AIAnalysis = require("../models/AIAnalysis");
+  const aiAnalysis = await AIAnalysis.findOne({ transactionId: payment.transactionId });
+
+  return { payment, aiAnalysis, duplicateCallback: false };
 }
 
 async function confirmBankRefund(data) {

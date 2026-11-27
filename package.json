@@ -2,12 +2,12 @@
   "name": "ai-payment-monitor",
   "version": "1.0.0",
   "description": "Late payment success detection, reconciliation and duplicate-payment risk monitoring",
-  "main": "src/server.js",
+  "main": "server.js",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
-    "email": "node src/workers/bankEmail.listener.js",
-    "worker": "node src/workers/reconciliation.worker.js",
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "email": "node workers/bankEmail.listener.js",
+    "worker": "node workers/reconciliation.worker.js",
     "test": "node --test"
   },
   "engines": {
@@ -17,6 +17,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
+    "groq-sdk": "^1.6.0",
     "helmet": "^8.0.0",
     "imapflow": "^2.12.2",
     "mailparser": "^3.15.0",
